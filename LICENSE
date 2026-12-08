@@ -1,0 +1,31 @@
+AI Web Design Agency — Source-Available License
+
+Copyright (c) 2026 the author of this repository. All rights reserved.
+
+You MAY, free of charge:
+  - read and study the source code and documentation in this repository;
+  - run it on your own computer to evaluate it, including its test suites,
+    without sending email to anyone other than yourself.
+
+You MAY NOT, without a commercial license from the author:
+  - use this software, or any part of it, to contact prospects, serve clients
+    or otherwise run a business;
+  - copy, modify, merge, publish, distribute, sublicense or sell the software
+    or any part of it, alone or inside another product or service.
+
+To buy a commercial license, contact the author through the GitHub profile
+that owns this repository.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR ITS USE. YOU ARE RESPONSIBLE FOR COMPLYING WITH THE LAWS
+THAT APPLY TO THE EMAIL YOU SEND AND THE DATA YOU HANDLE.
+
+Third-party components keep their own licenses:
+  - three.js (agents/logo3d/three.module.min.js) — MIT License,
+    see agents/logo3d/THREE-LICENSE.txt
+  - Fonts used by the 3D logo renderer — SIL Open Font License,
+    see agents/logo3d/FONTS-OFL.md

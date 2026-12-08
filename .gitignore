@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# logs — runtime output, never history
+*.log
+
+# secrets — never commit (agents/deploy/clawbot.env.example is the template)
+.env
+.env.*
+agents/deploy/clawbot.env
+agents/deploy/clawbot.env.*
+!agents/deploy/clawbot.env.example
+
+# client screenshots pulled off replies — never commit
+agents/state/attachments/
+

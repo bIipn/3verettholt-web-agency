@@ -1,0 +1,16 @@
+{
+  "//": "Permission grants for HEADLESS agency mission runs ONLY. Loaded by run_mission.sh via `claude --settings <this file>` — interactive sessions and other machines are untouched. This is the fix for the permission wall that made gateway runs 'do nothing': a headless run can't answer a permission prompt, so every tool the mission needs is pre-allowed here. The real safety rails live in the python tools (send caps, opt-outs, dedup, money gate in config.yaml closing:), not in tool prompts. Add a deny rule here for any folder the missions must never touch.",
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch",
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep"
+    ],
+    "deny": []
+  }
+}

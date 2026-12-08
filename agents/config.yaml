@@ -1,0 +1,476 @@
+# Web-design agency — configuration
+# One file for every setting the machine reads: who sends, how much, when, the
+# prices it may quote, how clients pay and launch. Loaded through agents/lib/config.py
+# (CLAWBOT_CONFIG=<path> points tests at a scratch copy).
+
+# Where alerts and the run report go: telegram | slack | both (agents/notify.py).
+notify: telegram
+
+# ── WEB-DESIGN AGENCY: full-business autonomy, with hard rails ────────────────
+# the owner wants the agent to send outreach and ship live demos, not just draft.
+# "Full auto" here means auto WITHIN these rails — cold email under a real domain
+# has deliverability, reputation, and CAN-SPAM/legal stakes. These are not
+# optional; the agent refuses to send if any are unmet.
+outreach:
+  # ENFORCED IN CODE (send_email.py preflight):
+  mode: send                 # only the exact value "send" delivers; anything else = draft (fail-closed)
+  sender: "hey@youragency.com"   # the primary mailbox (Namecheap Private Email, paid through 2027)
+  from_name: "Your Name"
+  # ── MAILBOXES — every identity the machine may send from (agents/lib/mailboxes.py)
+  # Each mailbox ramps on its OWN history (own anchor date, own daily cap) and
+  # answers the threads it started. To scale: add a line here + the password in
+  # deploy/clawbot.env under password_env. Never a personal @gmail.com — cold
+  # mail from a personal Gmail risks the account.
+  #
+  # TWO MAIL HOSTS ON ONE DOMAIN since 2026-09-18: the three Namecheap Private
+  # Email mailboxes (hey@ here, sales@ + webdesign@ in agents/mailboxes.yaml)
+  # keep sending with their history, and three Google Workspace users send
+  # beside them. One domain has ONE MX, so inbound lands at one host: every
+  # address on the other host must exist there as an alias, or replies to it
+  # bounce. `python3 agents/mail_auth.py` names the MX host and requires SPF +
+  # DKIM for BOTH sending hosts (LIVE_OPS.md "Two mail hosts").
+  #
+  # THE ROSTER IS THE SUM OF BOTH FILES. agents/mailboxes.yaml lives only on the
+  # VPS (never committed) and every mailbox in it sends cold unless it carries
+  # `cold: false` there too. So the day's cap is whatever `python3 agents/ramp.py`
+  # prints as EFFECTIVE COLD CAP — hey@'s 20 alone from this file, plus
+  # webdesign@ (3.3% replies, the research keeps it sending) and sales@ if they
+  # are live on the box. Every "hey@ alone" number below assumes they are not;
+  # read the MAILBOX rows there before trusting one.
+  mailboxes:
+    - id: hey
+      address: hey@youragency.com
+      from_name: "Your Name"
+      password_env: SMTP_PASSWORD
+      anchor_date: "2026-08-19"
+      smtp_host: mail.privateemail.com
+      smtp_port: 465
+      imap_host: mail.privateemail.com
+      imap_port: 993
+    # A second mailbox — add one per extra sending address (or run agents/add_mailboxes.py):
+    # - id: sales
+    #   address: sales@youragency.com
+    #   from_name: "Your Name"
+    #   password_env: SMTP_PASSWORD_2        # Google Workspace: an App Password (2-Step Verification on)
+    #   anchor_date: "2026-08-19"            # the day it starts sending; it ramps from here
+    #   smtp_host: smtp.gmail.com
+    #   smtp_port: 587
+    #   imap_host: imap.gmail.com
+    #   imap_port: 993
+    #   cold: true                           # false = answers its own threads, sends no cold email
+  domain_daily_cap: 60       # SUM of cold+follow-up sends per day across all mailboxes on ONE domain (shared reputation)
+  # domain_caps: {"youragency.com": 60}   # optional per-domain override
+  daily_send_cap: 5          # cold cap when the ramp is OFF; when the ramp errors the budget falls CLOSED to min(this, gate_floor)
+  reply_daily_cap: 20        # separate ceiling for --reply sends into live threads (anti-runaway)
+  reply_per_address_daily: 3 # a human never sends one person a 4th email in a day
+  reply_per_address_daily_client: 8   # a client in delivery (send_email --client-delivery <slug>: paid, or under pay_when_live a site we deployed): link, hand-over, you're-live in one day is service
+  smtp_ipv4_only: true       # the VPS IPv6 block is blocklisted; the SMTP hop to the provider goes over IPv4 so it never lands in a Received: header
+  smtp_timeout_seconds: 90   # a slow SMTP greeting is not a failure (Namecheap's crawled at busy hours)
+  # Cadence is PER MAILBOX since 2026-10-04: six senders are six people, and one
+  # shared clock capped the whole domain at ~6 an hour whatever the ramp allowed
+  # (the day's budget could not physically leave inside the send window). Each
+  # mailbox still paces like one careful person; the domain rail keeps the sum humane.
+  min_minutes_between: 6     # pace one mailbox's real sends apart ...
+  jitter_minutes_max: 6      # ... plus 0-6 random minutes so the cadence never looks scheduled
+  max_per_hour: 6            # hard hourly rail per mailbox, every mode
+  domain_max_per_hour: 18    # and across ALL mailboxes on one domain in any 60 minutes
+  send_window_utc:           # cold + follow-up sends only inside this window (replies any time)
+    weekdays: [0, 1, 2, 3]      # Mon-Thu (the owner, 2026-11-08: Friday replied at 1.0% over 192 sends against 2.5% on
+                                # Monday and 2.6% on Wednesday; every large dataset has Friday last — its weight moves
+                                # to the four mornings). Python weekdays; install_live.sh writes the cron day-of-week
+    start_hour: 14              # 06:00 PT / 09:00 ET — the runs below fire inside this window
+    end_hour: 19                # INCLUSIVE — sends through 19:59 UTC (11:59 PST / 14:59 EST): the 18:00 run ends by 19:50.
+                                # The old 21:00 run (1 pm PT / 4 pm ET) replied at 0.7% over 150 sends
+  unique_content_days: 14    # a cold subject or opening (first 200 chars) reused inside this window is refused
+  recipient_dns_check: true  # real sends verify the recipient domain has MX/A via PUBLIC DNS (never this box's resolver)
+  rcpt_verify: true          # real cold sends probe the mailbox (SMTP RCPT TO, nothing sent); REJECTED = refused
+  mail_auth:                 # agents/mail_auth.py — SPF/DKIM/DMARC check on public DNS (health_check row)
+    dkim_selectors: [privateemail, google, default, selector1, selector2, k1, mail, dkim]   # Namecheap signs with "privateemail", Google Workspace with "google" — both must exist
+  list_unsubscribe: true     # List-Unsubscribe: <mailto:sender?subject=STOP> on cold + follow-ups
+  stop_on_reply: true        # a prospect who replied is never COLD-followed-up (fails closed on error).
+                             # Live threads are answered with send_email.py --reply, which requires
+                             # a logged inbound reply and still hard-refuses opt-outs.
+  physical_address: "123 Main St, Springfield, ST 00000"   # the footer line on every email (send refuses without one).
+                             # the owner, 2026-11-18: the P.O. Box goes back in — CAN-SPAM wants a deliverable postal
+                             # address, and a registered box is one that keeps the home address private.
+  phone: "555-010-0199"      # the owner's own phone, in every email's signature and on youragency.com (the owner,
+                             # 2026-11-18). Calls from numbers not in his contacts are NOT answered — they go to
+                             # voicemail — so it is always written "call or text", text first, never "call me".
+                             # The machine never dials or texts anyone; this number is for people reaching HIM.
+  # Opt-out detection (check_replies.py) runs on the UNQUOTED reply only, whole
+  # words. Multi-word entries here are certain opt-outs; single words ("stop",
+  # "remove") are certain only as a subject or in a reply of <= optout_short_body_words
+  # words — inside a longer message they HOLD the address for the owner instead.
+  hard_stop_words: ["unsubscribe", "stop", "not interested", "remove", "opt out", "take me off"]
+  optout_short_body_words: 12
+  # require_unsubscribe is always on: the footer + opt-out line are hard-coded in _footer().
+  #
+  # AGENT-LEVEL (read by the standing prompt / the agent's reasoning, NOT by send_email.py):
+  # COLD OUTREACH SWITCH. false = no cold email and no follow-up nudge from anyone (send_email.py refuses
+  # them) and no daily or night prospecting run (sync_cron.sh leaves them out; run_mission.sh stops one already
+  # scheduled). Replies, client delivery and payments keep working. Leave it false until SETUP.md step 6 passes,
+  # then set true and push.
+  cold_outreach: false
+  dedup_against: "03 - CLIENTS/pipeline.md"   # agent skips businesses already in the pipeline before prospecting
+  #
+  #
+  # ── SELF-RAMP (agents/ramp.py) — the machine raises its own cold volume ────
+  # A little more every day, gated by real deliverability signals, so it climbs
+  # toward client-a-day volume without ever getting junk-foldered. When enabled,
+  # send_email.py takes today's cold budget from ramp.py instead of
+  # daily_send_cap (which stays as the fallback when the ramp is off). Gates can
+  # only LOWER the cap — nothing here can exceed max_daily_cap. Read
+  # `python3 agents/ramp.py` any time for today's budget, gates and follow-ups.
+  #
+  # Numbers = the 2026-09-01 design panel's merged recommendation for ONE new
+  # mailbox on ONE new .com at a shared-IP host: 8 weeks to 20/day, growth
+  # earned from proven volume (+2/day or ×1.5, whichever is more, never
+  # doubling), rate gates only judged on real sample sizes, absolute backstops
+  # for the small numbers, and a human-only hold on any provider notice.
+  ramp:
+    enabled: true
+    anchor_date: "2026-08-19"      # first real prospect send — the DOMAIN's age counts from here (follow-ups),
+                                   # whatever a new mailbox's own anchor is (the Workspace three started 2026-09-18)
+    max_daily_cap: 20              # hard ceiling for ONE mailbox on ONE domain. Raise to 25 by hand only after
+                                   # 4 clean weeks with the reply_floor row ok and the dmarc / auth-seen health
+                                   # rows OK (the seed probe is off since 2026-10-04); past that, add a 2nd domain
+    schedule:                      # domain-age days → cold cap (cold + follow-ups share it)
+      - {from_day: 0,  to_day: 13, cold_cap: 5}
+      - {from_day: 14, to_day: 20, cold_cap: 6}
+      - {from_day: 21, to_day: 27, cold_cap: 8}
+      - {from_day: 28, to_day: 34, cold_cap: 10}
+      - {from_day: 35, to_day: 41, cold_cap: 13}
+      - {from_day: 42, to_day: 55, cold_cap: 16}
+      - {from_day: 56, to_day: -1, cold_cap: 20}
+    smoothing_add: 2               # today may be at most max(best day in last 7 + add, ceil(mult × best)) ...
+    smoothing_mult: 1.5            # ... so volume is earned, never doubled; after a cool-down the count restarts
+    smoothing_floor: 2             # ... and never below this (a quiet week or an outage restarts from here)
+    gate_min_attempts: 20          # bounce / opt-out RATES are only judged once 14d has this many sends
+    gate_bounce_rate: 0.05         # hard bounces / sends over 14d above this → cap halved
+    gate_optout_rate: 0.05         # STOP replies / sends over 14d above this → cap halved + follow-ups off
+    hard_bounce_backstop: 2        # absolute, SMALL NUMBERS ONLY (fewer than gate_min_attempts sends in 7d): this many
+                                   # hard bounces in 7d → hold. Past that the RATES judge: above gate_bounce_rate → halve,
+                                   # above half of it → hold (4 bounces in 250 sends, 1.6%, held the ramp a week, 2026-10-27)
+    optout_backstop: 2             # same shape for STOP replies: absolute at small numbers, gate_optout_rate / half of it past them
+    complaint_stop: 2              # spam complaints in 14d → floor + follow-ups off (any single one halves)
+    reply_floor_sends: 100         # 0 human responses to this many aged (≥7d) cold sends → WARN (copy / targeting), volume
+                                   # keeps climbing. 30 held the ramp at the floor for weeks: at a normal 2-3% reply rate
+                                   # 0 of 30 happens 40-55% of the time, and a hold at 2/day made the window take weeks
+                                   # to roll — a trap, not a gate (2026-10-04)
+    reply_floor_hold_sends: 300    # 0 human responses to this many → HOLD at proven volume (nobody is reading: fix the copy)
+    rejection_trip_receivers: 2    # a spam-shaped bounce from a small host is one receiver's opinion (a cPanel box rejected
+                                   # an audit for spelling out the pharmacy spam it had found, 2026-09-29, and every mailbox
+                                   # restarted from the floor): this many DISTINCT receivers inside rejection_window_hours
+    rejection_window_hours: 48     # trip the cool-down. A gatekeeper (Google / Microsoft / Yahoo / Apple / Proofpoint /
+                                   # Mimecast / Barracuda) speaks for millions of inboxes and trips it on the first one, as before
+    gate_smtp_min_attempts: 10     # SMTP-time failure rate judged once 7d has this many attempts ...
+    gate_fail_rate: 0.10           # ... and above this → hold
+    gate_floor: 2                  # gates never push the cap below this (a cool-down / provider hold can)
+    cooldown_cap: 2                # reputation-shaped rejection (5.7.x / 4.7.x / spam / blocked ...) → this cap ...
+    cooldown_hours: 48             # ... for this long, plus an alert; provider notices → cap 0 until a human clears
+    relay_hold_hours: 6            # the mail HOST's temporary 4xx to one mailbox ("454 4.7.0 Account is temporarily unavailable",
+                                   # hey@ 2026-10-26) rests THAT mailbox at 0 this long — never a domain cool-down (that one
+                                   # cost every mailbox 48h at cap 2); if it repeats, the alert says to check the account at the host
+    run_hours_utc: [14, 16, 18]    # the cron fires (install_live.sh writes them from here): 6am / 8am / 10am PST = 9am / 11am / 1pm
+                                   # ET — mornings in every US zone (the owner, 2026-11-08: our 15:00 run replied 3 of 47, the
+                                   # 21:00 run 1 of 150; Tue–Thu 8–11 AM recipient time is every dataset's best window). Two
+                                   # hours apart, so run_mission.sh's hard stop is ~110 min for the 14:00 and 16:00 runs (it
+                                   # reads the next fire from here) and the window's close for the 18:00 run (19:50 — the day
+                                   # mission never runs past send_window_utc.end_hour; the night runs keep the 165-min cap).
+                                   # Demos-per-run = remaining budget ÷ runs left, and the day's nudges are spread the same way
+                                   # (followups_this_run). In the day's LAST run the nudges are no longer set aside first: K is
+                                   # the whole remainder and the M nudges share it (ramp.py prints a NOTE line) — a reservation
+                                   # nobody can use in the last run is a cold send lost (2026-11-06)
+    max_demos_per_run: 20          # cold demos built per run, at most — every pitch carries one. The real K each run is the
+                                   # DECISION line's demos_this_run (remaining cold budget ÷ runs left: 2–3 a run at hey@'s cap
+                                   # of 20 with share_of_cap 0.7; up to 20 a run when the cap was 60 — Your Name, 2026-10-29:
+                                   # "we need to hit 60"; at 12 the day topped out at 36). The 2026-10-29 18:00 run built 21 in
+                                   # its three hours (12 sent, 9 queued), so 20 is the proven pace. Lower it if `usage-limited`
+                                   # shows up in Telegram
+  # ── FOLLOW-UPS — gentle nudges to non-repliers (send_email.py --followup) ─
+  # Up to max_followups per prospect, ever (2 since 2026-11-08). Threaded under
+  # our original email. Never to a replier, an opt-out, a bounce or a held
+  # address. Shares the day's cold budget.
+  follow_up:
+    enabled: true
+    enable_after_day: 28           # no chasing until the DOMAIN (its oldest mailbox) has 4 weeks of clean history ...
+    min_cold_sends: 20             # ... and at least this many cold sends across its mailboxes to have learned from
+    delay_days: 4                  # nudge 4+ days after the cold email
+    max_age_days: 21               # older than this = stale, leave them alone (21: the Sep 1–3 demo batch
+                                   # would have aged out of its first nudge the day follow-ups switched on). A thread owned
+                                   # by a RESTED mailbox (cold: false) gets no nudge and ages out here too
+    share_of_cap: 0.7              # follow-ups may use at most this share of the day's budget. The arithmetic (2026-11-08
+                                   # review): every cold send creates TWO nudge demands at max_followups 2, and first nudges
+                                   # go before second ones (ramp.py orders candidates that way), so the second nudge only
+                                   # leaves in steady state when share ≥ 2 × (1 − share), i.e. share ≥ 2/3 — at 0.6 four of
+                                   # the eight second nudges a day never left (65% of threads aged out with one in a six-week
+                                   # simulation). 0.7 is the smallest tenth that clears it at cap 20 (floor(14) ≥ 2 × 6): ~6
+                                   # cold + ~14 nudges a day. Put it back to 0.4 the day max_followups returns to 1
+    max_followups: 2               # nudges per thread, ever. ON since 2026-11-08 (the owner's call on the Reddit research): every
+                                   # large 2026 dataset puts 42–59% of replies in follow-ups and a third email nearly doubles
+                                   # replies (Hunter 31M: 3.3% → 6.8%); our own ledger: 5 of 13 replies came off the nudge.
+                                   # The second is a new angle, second_delay_days after the first (CLOSING_PLAYBOOK §4).
+                                   # Read opt-outs and replies by step after four weeks (agents/experiment.py); spam
+                                   # complaints climb from the third touch on Gmail — 1 turns it back off
+    second_delay_days: 6           # the second nudge waits this long after the first
+  # ── PROSPECTING AT NIGHT (agents/PROSPECT_MISSION.md, cron 23:30 / 02:30 / 05:30 / 08:30 / 11:30 UTC daily)
+  # the owner, 2026-10-30: "look for clients when it's not sending emails for the day anymore …
+  # all night it has to find this many prospects with Google backed emails". The send window
+  # closes at 20:00 UTC; from then until the 14:00 UTC run the night mission finds Google-run
+  # prospects, builds each demo from their own photos and facts, deploys it, passes
+  # check_demo.py, drafts the §0b email and hands it to the day as a queue entry
+  # (03 - CLIENTS/<slug>/ready.json — agents/queue.py). The day's runs send the queue first.
+  prospecting:
+    queue_target: 30               # demos built, checked and ready before the first run of the day. About five days of cold
+                                   # sends at the 2026-11-08 roster as committed here (hey@ alone: cap 20, 30% cold = ~6 a
+                                   # day; two and a half with webdesign@ live on the box); 60 was a full day at three
+                                   # mailboxes — put it back with them. The night mission stops early once the queue holds
+                                   # this many; a weekend night keeps Monday's queue full
+    stock_subject_max_share: 0.25  # at most this share of queue_target may carry the stock subject "A first page for <X>"
+                                   # (7 of 30): it replied at 1.0% over 200 sends against 2.0% for a subject naming the
+                                   # problem on their domain, and it was 29 of 36 queued on 2026-11-12. send_queue.py --add
+                                   # and --set-subject refuse one more past the cap; --stock-subjects lists them
+    no_site_max_share: 0.3         # at most this share of queue_target may be businesses with NO website (the owner,
+                                   # 2026-11-18): 74% of November's first emails went to no-site micro-farms far away,
+                                   # who answered "no budget" and "not ready"; the one buyer had a live site with a
+                                   # break she could see and could not fix. Live sites with a visible break come first.
+                                   # send_queue.py --add refuses one more past the cap; --no-site lists them
+    run_hours_utc: [23, 2, 5, 8, 11]   # the night cron fires (install_live.sh writes them from here, at cron_minute past):
+                                   # 23:30, 02:30, 05:30, 08:30, 11:30 UTC — the last ends 10 min before the 14:00 day run
+                                   # (run_mission.sh reads both lists for its hard stop)
+    cron_minute: 30
+  # ── TARGETING — who runs the prospect's mail decides whether we write (the owner, 2026-10-28)
+  # Three weeks of nationwide volume: google 242 sent / 4 replied, their own server
+  # 115 / 3, microsoft 131 / 0, yahoo 45 / 0. "Just stick to Google, they actually
+  # answer." A cold send or a follow-up to an address whose MX names an operator
+  # not listed here is REFUSED by send_email.py (replies to people who wrote to us
+  # are never blocked); sweep.py prints the operator next to every email it finds
+  # and ranks the allowed ones first; `python3 agents/ramp.py --operator <addr…>`
+  # answers for a list. A real send to an address whose operator public DNS
+  # cannot name is refused too — confirmed Google only (the owner, 2026-10-29); a
+  # dry run only warns, it does not look up. `ramp.py --providers --since <ISO>`
+  # checks every send since then against this list. Empty list = no rail.
+  # Operator names are ramp.py's: google, microsoft, yahoo, apple, "their own server",
+  # "cpanel host (bluehost/hostgator/…)", godaddy, zoho, … (ramp.MX_OPERATORS).
+  targeting:
+    operators: [google]
+  # ── TWO-TIER OUTREACH — volume is not capped by demo-building time ──────────
+  # demo-first: a built, deployed, verified demo in the email (20-30 min of
+  # agent work each — the strongest pitch, for the best prospects).
+  # audit-first: the ONE verified finding (dead domain, expired cert, frameset to
+  # a 404 ...) in 4-5 sentences, offering to build a preview if they want one
+  # (2-3 min each). The demo is built the moment they reply. Both draw from
+  # the same cold budget; ramp.py's DECISION line says how many of each this run.
+  tiers:
+    # Every cold email carries a built, deployed, verified demo (the owner, 2026-10-28: "I thought we
+    # were making demos for every cold"). From 10-05 to 10-28 half the budget went to audit-only
+    # emails that offered to build a preview on reply: ~350 of them, 21 demos — and the replies that
+    # turned into money came from demos (Dana paid, Carole quoted, Chris is closing).
+    demo_share: 1.0                # share of today's cold budget that is demo-first
+    audit_first: false             # false = no audit-only cold email: send_email.py refuses a cold send whose body has
+                                   # no demo link, and ramp.py's DECISION line budgets 0 audits. true = the old two tiers
+    max_cold_words: 120            # the §0b cap, words before the sign-off: send_queue.py refuses a longer cold email and holds
+                                   # one already queued (the demo does the talking; 2026 data: <100 words replies 2–6× better)
+    demo_check_hours: 24           # a demo link goes out only if agents/check_demo.py passed the LIVE page inside this many
+                                   # hours — every link, photo, phone and map tapped the way the prospect will (the owner,
+                                   # 2026-10-30: "fully functional and clickable … just like it would be on their site").
+                                   # Cold, follow-up and reply alike. 0 = off
+  # ── EXPERIMENTS (agents/lib/experiment.py; read-out: python3 agents/experiment.py --link-test)
+  experiments:
+    # Does the demo link belong in the FIRST email? the owner's standing rule (2026-10-28) puts it there;
+    # the only controlled test found (Overloop, 500 emails) cut replies 9.4% → 5.1% with a URL in email 1,
+    # two high-volume operators send no link in email 1, and the demo-first web-design posts that
+    # converted offered the page and sent it on reply ("want the link?"). the owner, 2026-11-08: test it.
+    # Each address lands in one arm by a hash of the address (deterministic — the night knows the arm
+    # when it drafts, the sender enforces it): "link" = the §0b email with the demo link; "offer" = the
+    # §0c email that describes the page and asks "want the link?", the link going in the reply (REPLY_MISSION)
+    # or the nudge (§4, always with the link). Both arms need a built, checked demo (DEMO_OK) — a demo for
+    # every pitch holds; only where the link appears changes. The arm is a RECORD once drafted or sent:
+    # ready.json carries `arm`, the ledger row carries `variant`, and the sender, `send_queue.py --arm` and
+    # the reply mission's pending line all read those before the hash — so editing share_offer or since
+    # never re-arms a drafted entry, and a thread emailed before the test is the link arm it was. Entries
+    # queued before `since` with no `arm` are the link arm. Judge after ~500 sends an arm on replies AND
+    # paid, never replies alone.
+    link_in_first:
+      enabled: true
+      share_offer: 0.5             # share of NEW addresses in the "offer" arm
+      since: "2026-11-09"          # a queue entry with NO recorded arm from this date on is assigned by hash; an older
+                                   # one is the link arm. Every entry queued with the test on carries its `arm`, so
+                                   # this only decides entries drafted before the test — all of them the §0b email
+  # ── SEED PLACEMENT PROBE (agents/seed_probe.py) — OFF since 2026-10-04 (the owner's call)
+  # Weekly, each mailbox sent one realistic cold email to inboxes the owner owns
+  # (Gmail / AT&T), read over IMAP which folder it landed in, and a SPAM verdict
+  # refused that operator's prospects. Six mailboxes × daily warm-up notes flooded
+  # his own inboxes with test mail while Google filed every probe in the inbox for
+  # weeks (DMARC 97% aligned, every receiver's Authentication-Results pass), so: no
+  # more test mail, placement is assumed good. With enabled: false nothing is sent
+  # to a seed, no operator is blocked, the placement gate is advisory (old verdicts
+  # show in the health row, never enforced) and the reply-rate floor is the only
+  # placement proxy. Flip to true to probe again — the whole rail comes back.
+  # Seed inboxes live in env (secrets): SEED_INBOXES="addr@gmail.com|imap.gmail.com|<app password>;..."
+  # (the line may stay in clawbot.env while this is off).
+  seed:
+    enabled: false
+    every_days: 7
+    check_after_minutes: 10
+    give_up_after_hours: 48
+    quick_check: true          # read each probe ~quick_check_seconds after sending: Gmail files at delivery, so
+    quick_check_seconds: 75    # that look is Gmail's verdict — before a human tapping "Not spam" can forge an inbox one
+
+  # ── WARM-UP (agents/warmup.py) — OFF since 2026-10-04, with the seed probe ──
+  # It mails the same seed inboxes (24 notes a day across six mailboxes was the
+  # flood), and its notes counted against the hourly rail, refusing real sends
+  # ("hourly rail refused the first send — warm-up seeds count", 2026-10-01).
+  # A young mailbox now starts at the schedule's bottom tier like any other.
+  # Off while seed.enabled is false whatever this flag says; both must be true
+  # to warm again. How it worked:
+  # A fresh address lands in spam with no history. While a mailbox is younger
+  # than `days`, or its latest probe landed in spam, or it has fewer than
+  # inbox_streak clean probes since its last spam, the reply gate sends up to
+  # per_day short notes a weekday to the seed inboxes (recorded as placement
+  # probes), moves any that land in spam to the inbox (Gmail's "not spam"),
+  # marks them read, and answers every reply_every-th one FROM the seed inbox.
+  # Cold sends from that mailbox stay at 0 until inbox_streak probes in a row
+  # land in the inbox. Nothing here can reach a prospect: seed mode delivers
+  # only to SEED_INBOXES.
+  warmup:
+    enabled: false
+    days: 21
+    per_day: 4                 # per mailbox; notes go only to inboxes the owner owns. 2 was one note per
+                               # operator every other day — with two operators to prove, twice too slow
+    reply_every: 2
+    hours_utc: [14, 23]
+    min_gap_minutes: 60
+    inbox_streak: 2
+
+# No-email prospects (most food places) are NOT skipped — they're often the best
+# leads. We never robo-call (AI cold-calls are TCPA-illegal + brand-poison). We
+# reach them legally, best-converting first, and hand the human-touch ones to
+# the owner with everything prepped.
+reach_fallback:
+  order: [contact_form, social_dm, call_sheet]   # try in this order
+  contact_form: true         # fill their site's contact form with the pitch + demo link
+  social_dm: true            # draft a Facebook/Instagram DM (the owner sends — no auto-DM)
+  call_sheet: true           # for phone-only: prep a call sheet for the owner to call
+  never_ai_call: true        # hard rule: no autonomous voice calls, ever
+
+# The single place the agent leaves things that need the owner. He asks clawbot
+# "what do you have for me?" and it reads this out: hot leads, call sheets, deals
+# to approve. One inbox, human-gated. Lives INSIDE the vault so headless runs can
+# write it (acceptEdits only auto-approves paths under the repo) and it syncs to
+# his phone with the vault.
+pickup_file: "03 - CLIENTS/NEEDS-OWNER.md"
+
+# ── CLOSING / MONEY ──────────────────────────────────────────────────────────
+# What happens when a prospect says a clear YES. Creating a Stripe Payment Link
+# moves no money (they only pay if they click and enter a card), but SENDING one
+# is the money moment, so it's explicitly gated here:
+#   autosend_payment_link: false  -> agent drafts the prepare_payment.py command
+#       + proposal into pickup_file and notifies the owner. He approves the amount,
+#       runs it, sends the link. (Shipped default — flip only with the owner's OK.)
+#   autosend_payment_link: true   -> on a clear yes, the agent runs
+#       prepare_payment.py itself at a price from price_tiers (NEVER a
+#       client-suggested number), emails the proposal + link via --reply, and
+#       notifies the owner immediately with client + amount + link so he can catch
+#       a misread. Actual charging is always the client's click either way.
+closing:
+  autosend_payment_link: true    # the owner's explicit choice (2026-08-19): on a clear
+                                 # yes, send the tier-priced link and notify him instantly
+  poll_max_age_hours: 2            # a balance nudge is only released on top of a Stripe poll
+                                   # that actually reached Stripe this recently
+  balance_nudge_days: 3            # a delivered 50/50 client who hasn't paid the balance gets
+                                   # ONE polite nudge after this many days, never a dunning loop
+  notify_on_deal: true             # notify.py ping on every yes/deal, whichever path
+  price_tiers:                     # the ONLY legal price sources
+    one_page: [800, 1500]          # cinematic one-pager (default product)
+    multi_page: [2000, 3500]
+    monthly_care: [75, 150]        # optional upkeep (an existing client can keep a lower agreed rate)
+  # "Your site, handled" (the owner, 2026-11-18). The one-time price covers the site AND setting up, in the
+  # client's own name and accounts: their domain (bought in THEIR registrar account if they have none), their
+  # business email (their own Google Workspace or Zoho account) and their Google listing (they verify, we manage).
+  # The client pays the registrar and the email provider directly — no markup, nothing held in our name.
+  quote: {one_page: 800, care: 99} # the numbers every NEW quote uses (inside price_tiers). Care is offered once, as
+                                   # optional, in the proposal — never pushed, never folded into the launch email.
+                                   # Anyone already quoted keeps the number they were given.
+  pay_when_live: true              # nothing is due until their site works on their own domain; then one link for the
+                                   # full price (or two halves if they ask). Past max_unpaid_live, or when they would
+                                   # rather pay first, the old order comes back: half to start, half when it is live.
+                                   # 2026-11-18: only for a business that already OWNS a working domain and wants no
+                                   # new business email set up; one that needs either pays half to start, first.
+  max_unpaid_live: 3              # launches deployed and not yet paid, at once; the cap that keeps unpaid work small
+  unpaid_notice_days: 14           # days after the you're-live payment link with nothing paid → the ONE notice: their
+                                   # domain's old records and the date the site leaves our hosting
+  unpaid_release_days: 7           # days after that notice → the site leaves our hosting (their domain detached)
+
+# ── THE AGENCY'S OWN SITE ────────────────────────────────────────────────────
+# site/youragency.com, deployed by agents/deploy/deploy_site.sh. Cite it to a
+# prospect ONLY after `curl -sI` on the url returns 200 (DNS is the owner's step).
+agency_site:
+  domain: "youragency.com"
+  url: "https://youragency.com"
+  vercel_project: "your-agency-site"
+  vercel_project_id: "prj_YOUR_PROJECT_ID"   # deploy_site.sh links a git-free copy to it by id (team: client_sites.vercel_team_id)
+  google_review_url: ""            # the agency's own Google Business Profile "ask for reviews" link (the owner has the
+                                   # profile; the link is his to paste). Empty = the review ask leaves the review part out.
+
+# ── CLIENT SITES ON THEIR OWN DOMAINS (agents/launch_site.py) ─────────────────
+# A paid client's finished site is deployed to Vercel project <slug>-site and
+# their domain is attached to it. The domain stays registered in THEIR name;
+# they set two DNS records at their registrar (A @ → apex_ip, CNAME www →
+# www_cname) and Vercel issues + renews the certificate itself. Nameservers
+# and MX/TXT records are never touched. The reply mission runs the whole
+# delivery (REPLY_MISSION.md "Delivery"); the reply gate polls every launch
+# until it is live and pings the owner when it is.
+client_sites:
+  project_pattern: "{slug}-site"
+  apex_ip: "76.76.21.21"
+  www_cname: "cname.vercel-dns.com"
+  vercel_team_id: "team_YOUR_TEAM_ID"   # plan check (below)
+  require_pro: true        # Vercel's Hobby plan forbids commercial sites; --deploy refuses on hobby
+  check_days: 60           # stop polling a launch after this many days without going live
+
+# The 3D mark at the top of every demo and client build (the owner, 2026-11-17, as on example.org): their own
+# logo when its vector file is in the folder (fetch_images.py --logo → hero.mark.logo), else a seal with their
+# initials. The page shows it flat at once; three.js (agents/logo3d, staged into 3d/ at deploy) loads after the
+# page, only where WebGL 2 works. On a photo hero it sits on a corner (never a row above the headline). false
+# takes the mark off every build from then on: a page already deployed keeps the one it has until it is rebuilt,
+# and a rebuild drops it (the builder says so: MARK 3D off). Only a plain true/false counts; anything else is off.
+# mark3d_logo: whether a business's OWN vector logo may be the mark (hero.mark.logo). Reading someone's logo has to be
+# exactly right, so it has its own switch: off, every mark is the seal, a logo that was downloaded is kept in notes/
+# for the day it goes on, and no email may speak of "your logo in 3D" (the build's MARK line says seal).
+# DO NOT turn mark3d_logo on as it stands. The fourth independent check (2026-11-17) found, with it on:
+#   · whose logo — 13 of 13 wrong pictures got through as "their logo": a home icon or award badge that links home
+#     when the real logo is text, a theme's stock logo, a directory's or franchisor's logo when the spec's website
+#     is theirs, a hand-written source record. Nothing ties the website to the business's name.
+#   · how it looks — a real wordmark comes out worse than the seal: thin script letters extrude into dark slabs,
+#     a small tagline smears, a dark logo on the dark hero has no contrast, brand colours wash out.
+#   · how often — about half of real logo files are turned down, and of the 14 pages built the day the seal went
+#     on, none would have carried a logo.
+#   · the reader is right on real designer exports, but 14 kinds of deliberately odd file are drawn differently.
+# If their own logo is wanted, the honest way is by hand for a client who has sent the file and seen the result.
+# These two keys are the whole section. A value that is not a plain true/false, any other key here (mark_3d), the
+# section or a key written twice, or an empty section switches the mark OFF and the build says why (lib/config.py).
+demo_build:
+  mark3d: true      # the seal with their initials on every new build (on since 2026-11-17, after two independent checks)
+  mark3d_logo: false  # their own logo in 3D: off (see above: the fourth check, 2026-11-17, says not as it stands)
+
+# Live demos: deploy the cinematic draft to a real URL so prospects click, not
+# download. Uses the Vercel connector on the gateway.
+demo_deploy:
+  provider: vercel
+  subdomain_pattern: "{slug}-preview"   # e.g. acme-preview.vercel.app
+  # First-party demo links: *.vercel.app is a shared host that spam filters
+  # distrust; a link on OUR domain matches the From domain and reads as a real
+  # business. Needs ONE DNS record at Namecheap:  CNAME  *.preview  ->  cname.vercel-dns.com
+  # deploy/alias_demo.sh then aliases each deployment to <slug>.preview.<domain>
+  # and falls back to the vercel.app URL if the alias/cert doesn't come up.
+  custom_domain: "preview.youragency.com"
+  link_in_email: true
+  teardown_after_days: 30    # unclaimed previews expire
+
+# ── VAULT INTEGRATION (the vault IS this repo; deeper wiring is planned) ──────
+# Where client work lives, relative to the repo root.
+vault:
+  clients: "03 - CLIENTS"        # pipeline.md + one folder per client / prospect
+  decisions: "decision_log.jsonl"
+  enabled: true

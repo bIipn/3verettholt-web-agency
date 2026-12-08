@@ -1,0 +1,25 @@
+# runtime artifacts — regenerated each loop
+repo_state.json
+findings.json
+run_history.jsonl
+out/
+
+# sensitive operational logs — NEVER commit. The vault auto-commits & pushes, and
+# these hold prospect emails, reply subjects, and live Stripe payment-link
+# URLs/amounts/clients. (code-review finding 4)
+*.jsonl
+outreach_sent.jsonl
+replies.jsonl
+payments_prepared.jsonl
+
+# headless mission logs + locks — logs can contain prospect emails/thread text
+mission_runs/
+*.lock
+smoke_test.txt
+
+# ramp state — cool-down marker written by ramp.py (not PII, but runtime state)
+ramp_cooldown.json
+
+# the agency site's deploy marker + failed-try counter (site_autodeploy.sh) — per-box runtime state
+site_deployed.tree
+site_deploy.attempts

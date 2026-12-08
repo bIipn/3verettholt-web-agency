@@ -1,0 +1,4 @@
+# The agency machine — dependency-light on purpose.
+requests>=2.31
+brotli>=1.1          # requests only decodes Content-Encoding: br with this; without it a Brotli-only host grades a false F
+PyYAML>=6.0
